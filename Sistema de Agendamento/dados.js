@@ -1,0 +1,93 @@
+// Camada de dados ligada ao Supabase (REST, sem biblioteca).
+// - Site do cliente: usa só as funções públicas public_store, public_busy e book_appointment.
+// - Painel: login do Supabase Auth; o que cada pessoa vê/grava é limitado pelo RLS do banco.
+// - Central DEV: fala com a Edge Function "central-dev" (ver dev.js).
+(()=>{const z=n=>String(n).padStart(2,'0'),SB=window.SB,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-/i,SK='sb_sess';
+const iso=d=>d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());
+const m=h=>{const[a,b]=h.split(':');return+a*60+ +b},hm=n=>z(n/60|0)+':'+z(n%60),t5=h=>h?String(h).slice(0,5):'';
+async function req(path,{method='GET',body,tok,prefer}={}){
+ const h={apikey:SB.key,'Content-Type':'application/json'};if(tok)h.Authorization='Bearer '+tok;if(prefer)h.Prefer=prefer;
+ let r;try{r=await fetch(SB.url+path,{method,headers:h,body:body!=null?JSON.stringify(body):undefined})}catch(e){throw new Error('Sem conexão com o servidor.')}
+ const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+ if(!r.ok){const e=new Error((j&&(j.message||j.msg||j.error_description||j.error))||'Erro '+r.status);e.status=r.status;throw e}
+ return j}
+let sess=null;try{sess=JSON.parse(localStorage.getItem(SK))}catch(e){}
+const setSess=j=>{sess={at:j.access_token,rt:j.refresh_token,exp:j.expires_at||Math.floor(Date.now()/1000)+j.expires_in,uid:j.user.id,mail:j.user.email};localStorage.setItem(SK,JSON.stringify(sess))};
+const limpa=()=>{sess=null;try{localStorage.removeItem(SK)}catch(e){}};
+async function token(){if(!sess)return null;if(sess.exp-60>Date.now()/1000)return sess.at;
+ try{setSess(await req('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:sess.rt}}));return sess.at}catch(e){limpa();return null}}
+const rest=async(p,o={})=>req('/rest/v1/'+p,{...o,tok:await token()});
+async function todos(p){let r=[],o=0;for(;;){const a=await rest(p+(p.includes('?')?'&':'?')+'limit=1000&offset='+o);r=r.concat(a);if(a.length<1000)return r;o+=1000}}
+const vazio=()=>({empresa:{nome:'',whatsapp:'',instagram:'',endereco:''},cfg:{dias:{},abre:'09:00',fecha:'20:00',pausaIni:'00:00',pausaFim:'00:00',passo:40},barbeiros:[],servicos:[],ag:[],repasses:[]});
+const cfgDe=ss=>({dias:ss.open_days||{},abre:t5(ss.opens)||'09:00',fecha:t5(ss.closes)||'20:00',pausaIni:t5(ss.lunch_start)||'00:00',pausaFim:t5(ss.lunch_end)||'00:00',passo:40});
+let S=vazio(),base=null,ctx={},fila=Promise.resolve();
+window.D={iso,m,hm,
+ esc:s=>String(s).replace(/[&<>\"']/g,c=>'&#'+c.charCodeAt(0)+';'),
+ wa:t=>{t=t.replace(/\D/g,'');return t.length<=11?'55'+t:t},
+ load:()=>S,
+ // 'ok' | 'fora' (fora do expediente/pausa) | 'ocupado'
+ livre(s,b,data,ini,dur){const c=s.cfg,e=ini+dur;
+  if(ini<m(c.abre)||e>m(c.fecha)||(c.pausaIni!=c.pausaFim&&ini<m(c.pausaFim)&&e>m(c.pausaIni)))return'fora';
+  return s.ag.some(x=>x.b==b&&x.data==data&&(x.status=='pendente'||x.status=='confirmado')&&ini<m(x.hora)+(x.min||(s.servicos.find(v=>v.id==x.s)||{min:40}).min)&&e>m(x.hora))?'ocupado':'ok'},
+ ig:v=>String(v||'').trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i,'').replace(/[\/?#].*$/,'').replace(/^@+/,''),
+ igUrl:h=>'https://instagram.com/'+h,
+ mapa:e=>e.endereco&&e.endereco.trim()?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(e.endereco.trim()):(e.mapa||''),
+ // Máscara de telefone: (84) 99999-9999. O +55 é acrescentado sozinho ao salvar/abrir o WhatsApp.
+ maskTel(v){let d=String(v||'').replace(/\D/g,'');if(d.length>11&&d.startsWith('55'))d=d.slice(2);d=d.slice(0,11);
+  if(d.length<3)return d.length?'('+d:'';const k=d.length>10?7:6;return'('+d.slice(0,2)+') '+d.slice(2,k)+(d.length>k?'-'+d.slice(k):'')},
+ // Mensagem que o barbeiro manda ao cliente. Variáveis: {loja} {cliente} {barbeiro} {servico} {valor} {data} {hora} {status} {link}
+ ZV:[['cliente','Cliente'],['loja','Loja'],['servico','Serviço'],['barbeiro','Barbeiro'],['valor','Valor'],['data','Data'],['hora','Hora'],['status','Situação'],['link','Link do pedido']],
+ zapModelo:()=>'\u{1F44B} Olá, {cliente}! Aqui é da *{loja}*.\n\n\u2702\uFE0F Serviço: {servico} ({valor})\n\u{1F488} Barbeiro: {barbeiro}\n\u{1F4C5} {data} às {hora}\n\nSeu horário está *{status}*.\n\nPara ver os detalhes ou cancelar, acesse:\n{link}',
+ zapFill:(t,v)=>String(t).replace(/\{(\w+)\}/g,(x,k)=>k in v?v[k]:x),
+ ses:null,
+ sessao(){return this.ses},
+ async entrar(mail,pw){try{setSess(await req('/auth/v1/token?grant_type=password',{method:'POST',body:{email:String(mail||'').trim(),password:pw}}));return true}catch(e){if(e.status==400||e.status==401)return null;throw e}},
+ sair(){limpa()},
+ async init(tipo){
+  if(tipo=='dev'||tipo=='cancelar')return true;
+  if(tipo=='cliente'){let j;try{j=await req('/rest/v1/rpc/public_store',{method:'POST',body:{p_domain:location.hostname}})}catch(e){j=null}
+   if(!j||!j.barbers||!j.barbers.length){document.body.innerHTML='<p style="padding:48px 20px;text-align:center;font-family:sans-serif">Este site não está disponível no momento.</p>';return false}
+   ctx={loja:j.id};S=vazio();S.empresa={nome:j.name,whatsapp:j.whatsapp||'',instagram:j.instagram||'',endereco:j.address||''};S.cfg=cfgDe(j);
+   S.barbeiros=j.barbers.map(b=>({id:b.id,nome:b.name}));S.servicos=j.services.map(v=>({id:v.id,nome:v.name,min:v.minutes,valor:+v.price,ativo:1}));return true}
+  // painel
+  const tok=await token();if(!tok){this.ses=null;return true}
+  let so=[];try{so=await rest('store_owners?select=store_id,role,barber_id&limit=1')}catch(e){limpa();this.ses=null;return true}
+  if(!so.length){this.ses={mail:sess.mail,tipo:'afiliado',b:null,loja:{ativa:true}};return true}
+  const L=so[0].store_id,q=t=>`${t}${t.includes('?')?'&':'?'}`;
+  const[st,ss,bs,sv,ap,pg]=await Promise.all([rest(`stores?id=eq.${L}&select=id,name,active`),rest(`site_settings?loja_id=eq.${L}&select=*`),
+   rest(`barbers?loja_id=eq.${L}&active=eq.true&select=id,name,is_owner&order=is_owner.desc,name`),todos(`services?loja_id=eq.${L}&select=*&order=created_at`),
+   todos(`appointments?loja_id=eq.${L}&select=*&order=date,time`),todos(`payouts?loja_id=eq.${L}&select=*&order=created_at`)]);
+  const o=ss[0]||{};S=vazio();S.empresa={nome:o.store_name||(st[0]||{}).name||'',whatsapp:o.whatsapp||'',instagram:o.instagram||'',endereco:o.address||'',msg:o.whatsapp_msg||''};
+  S.cfg=cfgDe(o);S.cfg.repasse=o.payout_percent!=null?+o.payout_percent:50;
+  S.barbeiros=bs.map(b=>({id:b.id,nome:b.name,dono:b.is_owner?1:0}));
+  S.servicos=sv.map(v=>({id:v.id,nome:v.name,min:v.minutes,valor:+v.price,ativo:v.active?1:0}));
+  S.ag=ap.map(a=>({id:a.id,b:a.barber_id,s:a.service_id,sn:a.service_name,min:a.minutes,data:a.date,hora:t5(a.time),nome:a.client_name||(a.source=='avulso'?'Corte avulso':''),tel:a.client_phone||'',status:a.status,avulso:a.source=='avulso'?1:0,site:a.source=='site'?1:0,valor:+a.price,por:a.created_by==sess.uid?sess.mail:'',tk:a.cancel_token}));
+  S.repasses=pg.map(p=>({id:p.id,b:p.barber_id,data:p.paid_on,valor:+p.amount}));
+  const me=so[0];ctx={loja:L,papel:me.role,uid:sess.uid};
+  this.ses={mail:sess.mail,tipo:me.role,b:me.barber_id,loja:{ativa:!!(st[0]&&st[0].active)}};
+  base=JSON.parse(JSON.stringify(S));this.painel=true;return true},
+ // ---- área do cliente (link de cancelamento) ----
+ cancelInfo:t=>req('/rest/v1/rpc/public_appointment',{method:'POST',body:{p_token:t}}),
+ cancelar:t=>req('/rest/v1/rpc/cancel_appointment',{method:'POST',body:{p_token:t}}),
+ // ---- site do cliente ----
+ async busy(date){const j=await req('/rest/v1/rpc/public_busy',{method:'POST',body:{p_loja:ctx.loja,p_date:date}});
+  S.ag=S.ag.filter(x=>x.data!=date).concat((j||[]).map(x=>({b:x.barber_id,data:date,hora:t5(x.starts),min:x.minutes,status:'confirmado'})))},
+ async agendar(b,s,data,hora,nome,tel){return req('/rest/v1/rpc/book_appointment',{method:'POST',body:{p_loja:ctx.loja,p_barber:b,p_service:s,p_date:data,p_time:hora,p_name:nome,p_phone:tel}})},
+ // ---- painel: grava só o que mudou (o RLS do banco decide o que cada acesso pode) ----
+ save(s){if(!this.painel)return;fila=fila.then(()=>sync(s)).catch(e=>{this.onerr&&this.onerr(e.message)})}};
+async function sync(s){const L=ctx.loja,dono=ctx.papel=='dono',ids={};let troca=0;
+ const nulo=h=>h&&h!='00:00'?h:null;
+ if(dono&&JSON.stringify([s.empresa,s.cfg])!=JSON.stringify([base.empresa,base.cfg])){const E=s.empresa,c=s.cfg,l=nulo(c.pausaIni)&&nulo(c.pausaFim);
+  await rest(`site_settings?loja_id=eq.${L}`,{method:'PATCH',body:{store_name:E.nome,whatsapp:E.whatsapp||null,instagram:E.instagram||null,address:E.endereco||null,open_days:c.dias,opens:c.abre,closes:c.fecha,lunch_start:l?c.pausaIni:null,lunch_end:l?c.pausaFim:null,payout_percent:c.repasse!=null?c.repasse:50}})}
+ if(dono)for(const x of s.servicos){const body={name:x.nome,minutes:x.min,price:x.valor,active:!!x.ativo};
+  if(!UUID.test(x.id)){const r=await rest('services',{method:'POST',body:{loja_id:L,...body},prefer:'return=representation'});ids[x.id]=r[0].id;x.id=r[0].id;troca=1}
+  else{const o=base.servicos.find(y=>y.id==x.id);if(o&&JSON.stringify(o)!=JSON.stringify(x))await rest(`services?id=eq.${x.id}`,{method:'PATCH',body})}}
+ for(const a of s.ag){if(ids[a.s])a.s=ids[a.s];
+  if(!UUID.test(a.id)){const v=s.servicos.find(y=>y.id==a.s);
+   const r=await rest('appointments',{method:'POST',prefer:'return=representation',body:{loja_id:L,barber_id:a.b,service_id:v?v.id:null,service_name:a.sn||(v?v.nome:'Corte'),minutes:a.min||(v?v.min:40),price:+a.valor||0,date:a.data,time:a.hora,client_name:'',client_phone:'',status:'confirmado',source:'avulso',created_by:ctx.uid}});
+   a.id=r[0].id;troca=1}
+  else{const o=base.ag.find(y=>y.id==a.id);if(o&&(o.status!=a.status||o.valor!=a.valor))await rest(`appointments?id=eq.${a.id}`,{method:'PATCH',body:{status:a.status,price:+a.valor||0}})}}
+ if(dono){for(const r of s.repasses)if(!UUID.test(r.id)){const q=await rest('payouts',{method:'POST',prefer:'return=representation',body:{loja_id:L,barber_id:r.b,paid_on:r.data,amount:r.valor}});r.id=q[0].id;troca=1}
+  for(const o of base.repasses)if(!s.repasses.some(r=>r.id==o.id))await rest(`payouts?id=eq.${o.id}`,{method:'DELETE'})}
+ base=JSON.parse(JSON.stringify(s));if(troca&&D.onsync)D.onsync()}
+})();
