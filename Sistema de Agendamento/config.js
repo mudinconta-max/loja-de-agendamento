@@ -6,5 +6,5 @@ window.SB={
  key:'sb_publishable_If3kFHLXqtbHCtvj1SY8aw_sM_I4vlr'
 };
 // Nome da Edge Function da Central DEV (o mesmo nome que aparece no Supabase em Edge Functions)
-window.SB.funcao='central-dev';
+window.SB.funcao='rapid-service';
 window.SB.central=window.SB.url+'/functions/v1/'+window.SB.funcao;
