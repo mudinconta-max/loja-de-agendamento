@@ -1,0 +1,130 @@
+NOVIDADES: MENSAGEM DO WHATSAPP, CANCELAMENTO PELO LINK, RODAPE E MASCARA
+- ANTES DE USAR: rode o 01-banco.sql ATUALIZADO (arquivo separado, pode rodar de novo sem problema). Ele cria o token de cada agendamento
+  e as funcoes public_appointment e cancel_appointment. Sem isso o agendamento pelo site da erro.
+- Central DEV > "Mensagem do WhatsApp": edita o texto que o barbeiro manda ao cliente. Botoes inserem {cliente} {loja} {servico} {barbeiro}
+  {valor} {data} {hora} {status} {link}. Em branco = mensagem padrao. Tem previa, "Inserir modelo" e "Usar padrao".
+- Painel > Agenda: cada pedido com telefone tem o botao "Mandar mensagem" (abre o WhatsApp do cliente com o texto acima).
+- Cancelamento: cada pedido feito pelo site ganha um link secreto (cancelar.html#TOKEN). Ele vai na mensagem que o cliente manda para a loja e em {link}.
+  O cliente abre, ve os detalhes e cancela; o horario e liberado na hora e some da agenda do barbeiro. So pedidos do site e so antes do horario.
+- Rodape do site: botoes de WhatsApp e Instagram com icone e animacao.
+- Mascara de telefone: (84) 99999-9999 no WhatsApp do painel (Meu site) e no WhatsApp do rodape da Central DEV. O 55 e colocado sozinho.
+
+SITE LIGADO AO SUPABASE (versao atual)
+- dados.js, painel.js, cliente.js e dev.js agora leem e gravam no Supabase. O localStorage nao guarda mais dados (so tema e login).
+- Central DEV (dev.html): a senha DEV e a que esta em Edge Functions > Secrets > DEV_PASSWORD (ou a que voce trocou la dentro).
+  A senha de previa dev123 NAO funciona mais. Depois de entrar, o passe vale 30 minutos.
+- Painel (painel.html): entra com e-mail e senha criados na Central DEV (minimo 8 caracteres). dono@email.com / dono123 NAO existe mais.
+- Site do cliente (index.html): a loja e achada pelo DOMINIO em que o site esta aberto. Esse dominio precisa estar cadastrado na Central DEV
+  (inclusive o *.vercel.app de teste e, para testar no seu computador, "localhost"). Sem isso aparece "Este site nao esta disponivel".
+- config.js: confira se a URL e a chave sao do MESMO projeto onde voce rodou o 01-banco.sql e publicou a funcao central-dev.
+- Para o site do cliente, o primeiro uso: Central DEV > Nova loja (nome, dominio, e-mail e senha do dono) > depois entre no painel e cadastre servicos e horarios.
+
+LOJA DE AGENDAMENTO - ETAPA 2 (painel do dono, ainda sem banco)
+
+Como rodar no VS Code:
+1. Abra a pasta (todos os arquivos ficam juntos, sem subpastas) no VS Code.
+2. Extensao "Live Server" > botao direito em index.html > Open with Live Server.
+   (Tambem funciona abrindo index.html direto no navegador.)
+3. Site do cliente: index.html | Painel do profissional: painel.html
+
+Nesta etapa os dados ficam no localStorage do navegador (site e painel so
+enxergam os mesmos agendamentos no MESMO navegador). O banco entra na etapa 2.
+
+Antes de divulgar, em painel.html > Meu site, troque o WhatsApp, o @ do Instagram e o endereco.
+
+ETAPA 2 - O QUE O PAINEL DO DONO FAZ AGORA
+- Agenda: escolhe o dia (setas, "Hoje" ou calendario) e o barbeiro. Mostra so os atendimentos,
+  sem horarios livres. Cada atendimento mostra o valor.
+- + Corte avulso: registra na hora um corte sem agendamento (barbeiro, servico, valor editavel).
+  Conta como faturado na hora e pode ser cancelado na agenda.
+- Financeiro: faturamento, atendimentos e ticket medio por dia ou periodo (Hoje, 7 dias, Este mes
+  ou datas escolhidas), com o total e os 50% de cada barbeiro.
+  So conta atendimento confirmado que ja terminou, mais os cortes avulsos.
+- Repasse de 50%: mostra quanto cada barbeiro tem a receber (50% de tudo que faturou menos o que
+  ja foi pago). "Registrar pagamento" guarda valor e data; "Desfazer" corrige um erro.
+  O percentual esta em cfg.repasse (padrao 50) caso queira mudar depois.
+- "Voltar ao site" fica sempre visivel no topo do menu do painel.
+- A Central Dev (adicionar lojas, editar rodape) fica para a etapa 3.
+
+VISUAL v3 (site do cliente + Central DEV, ainda sem banco)
+- Site do cliente (index.html): topo fixo mais fino com vidro fosco, tamanhos menores no celular e no PC,
+  passos mais limpos, mensagens com marcador de cor. Botão de alto-falante no topo liga/desliga os sons.
+- Sons (sons.js): barbeiro, serviço, dia, horário, erro (horário reservado/inválido) e sucesso ao enviar pelo WhatsApp.
+- Central DEV (dev.html): senha DEV, lojas (nome, domínios, e-mail do dono, suspender/reativar/excluir),
+  identidade visual (logo, banner, logo da entrada), rodapé "Desenvolvido por" e troca da senha DEV.
+  Abra em dev.html. Senha só da PRÉVIA: dev123 (no banco ela sai do código e vai para o Supabase).
+  Os dados da Central ficam no navegador só para avaliar o visual; a ligação com o banco é a próxima etapa.
+
+ACESSO A CENTRAL DEV
+- No painel do dono, o menu tem o item "Dev" (ultimo), que abre dev.html. Pede a senha DEV (previa: dev123).
+- Na Central DEV, o botao "← Painel" volta para o painel.
+
+HORARIO DIGITADO (site do cliente)
+- Sem grade de horarios: o cliente digita a hora que quer (ex.: 1640) e o site avisa na hora.
+- Horario livre: confirma e manda chegar 5 minutos antes (constante ANT em cliente.js).
+- Horario ocupado, fora do expediente ou que ja passou: avisa e mostra ate 3 horarios livres mais proximos,
+  colados nos atendimentos ja marcados (para a agenda nao ficar com buracos). Ao tocar, ele confirma.
+- O agendamento guarda o INICIO do atendimento (o barbeiro ve esse horario no painel).
+  O cliente recebe "Chegue as" = inicio menos 5 min, tambem no texto do WhatsApp.
+
+HORARIOS NO PAINEL (aba "Horarios de atendimento")
+- Campos: Abre as / Fecha as / Sai para o almoco as / Volta do almoco as. Aparece um resumo ao vivo
+  (ex.: "Atendimento: 9h as 12h e 14h as 21h"). Sem almoco: deixe os dois campos do almoco vazios.
+- Fora do almoco, o cliente agenda em qualquer horario entre abrir e fechar.
+- O botao de som foi removido do topo (os sons de toque continuam no site).
+
+LOGIN E TIPOS DE ACESSO (painel)
+- painel.html agora pede e-mail e senha. Os acessos sao criados na Central DEV (dev.html > "Acessos ao painel").
+- Acesso de PREVIA ja criado: dono@email.com / senha dono123 (troque na Central DEV, botao "Senha").
+- 1o e-mail = Dono (acesso total: Agenda, Financeiro, Servicos, Horarios, Meu site). Os demais podem ser Afiliado.
+- Afiliado (ex.: Gustavo): so a tela "Meus cortes": toca no corte feito, confirma, e vai para o historico dele.
+  Ve so o proprio faturamento, lucro (50%) e quanto tem a receber. Pode desfazer corte registrado por ele no mesmo dia.
+- Corte avulso do dono: escolhe barbeiro e corte; valor vem da tabela de servicos (sem nome de cliente).
+- Equipe: Mathias (dono) e Gustavo. O dono nao entra na conta de repasse.
+- Atencao: esta e a versao de PREVIA (login guardado no navegador). O login seguro vem com o banco (Supabase).
+- O botao "Dev" no painel aparece so para o Dono; remova-o (painel.html, id ldev) antes de entregar ao cliente.
+
+HORARIO DE CHEGADA (ajuste final do site do cliente)
+- O cliente so ve UM horario: o de chegada. E o que ele digita, recebe como sugestao e reserva.
+- O sistema guarda sozinho o inicio do atendimento (chegada + 5 min) e calcula a ocupacao (inicio + duracao do servico).
+  Ex.: atendimento de Corte (40 min) das 14:30 libera o proximo para as 15:10 -> o cliente ve 15:05.
+- No painel, a agenda mostra o inicio do atendimento e, nos pedidos feitos pelo site, "cliente chega as HH:MM".
+- Mensagem do WhatsApp leva so o horario de chegada.
+
+AJUSTES (servico, sons, dias)
+- O cliente nao ve mais a duracao do servico (so nome e valor). A duracao continua no painel do dono (Servicos e valores) e e usada no calculo.
+- Sons: sempre ligados, e cada coisa que se toca tem um som diferente (barbeiro, servico, dia, campo, horario livre,
+  sugestao, tema, icone do painel, WhatsApp, Instagram, mapa, erro, sucesso). O "mudo" que o botao antigo salvava no navegador foi limpo.
+- Dias da semana: o site so mostra os dias marcados em Painel > Horarios de atendimento (ex.: sem quinta, domingo e segunda).
+
+REGRA "SEM BURACO NA AGENDA" (site do cliente)
+- Se, ao escolher o horario, sobrar uma folga parada que nao cabe nenhum servico (ex.: 5 min depois de o barbeiro terminar),
+  o site trata como "barbeiro ocupado" e sugere o horario colado: chegada 5 min antes de o barbeiro terminar.
+  Ex.: atendimento ate 15:10 -> cliente digita 15:10 ou 15:12 = ocupado, sugestao 15:05. 15:40 ja pode (a folga cabe um servico).
+- A folga e medida a partir da abertura, da volta do almoco ou do fim do atendimento anterior, contra o MENOR servico ativo.
+- O dono, ao criar horario manualmente no painel, nao e limitado por essa regra.
+
+AJUSTES V4 (painel, servicos, horarios, Meu site, Central DEV, celular)
+- Agenda: removido o botao "+ Novo horario" (o cliente e quem agenda pelo site). Ficou so "+ Corte avulso".
+- Servicos e valores: bloco "Adicionar servico" com sugestoes de nome (Corte, Barba, Corte + barba, Manicure...),
+  tempos rapidos (15, 20, 30, 40, 60, 90 min) e campo de valor. Cada servico da lista tem rotulos (Servico, Min, R$, Ativo).
+- Horarios de atendimento: campos digitaveis, horario de Brasilia, 0 a 23h. Digite 9 (vira 09:00), 0900 ou 1220 (vira 12:20).
+- Meu site: Instagram so com o @ (o link e montado sozinho; se colar um link, ele extrai o @). O botao "Ver localizacao"
+  usa o endereco (Google Maps) - nao existe mais o campo "Link do mapa". Sem Instagram preenchido, o bloco some do rodape.
+- Central DEV: cada secao tem cabecalho que oculta/mostra (Lojas, Identidade visual, Logo da entrada, Acessos, Rodape, Senha DEV)
+  e botoes "Mostrar tudo / Ocultar tudo". O estado fica salvo no navegador. Padrao: so "Lojas" aberta.
+- Celular: servicos em 2 linhas por item, campos maiores (46-48 px), botoes de toque maiores, cabecalho da Central DEV que quebra linha.
+
+SUPABASE (banco multi-empresa) - ver supabase/LEIA-ME-SUPABASE.txt
+- supabase/01-banco.sql, supabase/central-dev.ts e config.js (URL + chave publishable do projeto da barbearia).
+- O site ainda usa localStorage ate o dados.js ser ligado ao Supabase.
+
+AJUSTES V12 (painel)
+- Aviso de novo agendamento redesenhado: cartao discreto no canto superior direito no PC e faixa no topo no celular,
+  com icone de sino (calendario cancelado = icone amarelo), botao fechar, fica 7 s (pausa se o mouse estiver em cima) e abre a Agenda ao tocar.
+- Aviso em TEMPO REAL: o painel agora recebe o agendamento na hora pelo Realtime do Supabase e, por seguranca, confere o banco a cada 4 s
+  (antes 12 s e parava com a aba em segundo plano). Para o tempo real instantaneo, rode o arquivo SQL do Supabase (entregue separado) no SQL Editor, uma vez.
+- Removido o bloco "Link do meu site" do painel (Meu site ficou so com os dados do rodape).
+- "Desfazer pagamento" agora e uma janela propria (valor, barbeiro e data) em vez da caixa do navegador.
+- Corte avulso do dono: o botao "+ Corte avulso" saiu. Na Agenda ha o cartao "Registrar corte": escolha quem fez (nome do barbeiro) e toque no corte; confirma e registra para aquele barbeiro.
+- Central DEV > mensagens: a previa so aparece depois de tocar em "Inserir modelo". Digitando ou tocando nos dados, ela nao aparece.
