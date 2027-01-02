@@ -403,8 +403,10 @@ const mpAtualiza=async()=>{const c=$('#mpCard');if(!c)return;
  try{const j=await D.mp('status');const v=!!j.vinculado;
   c.querySelector('#mpTxt').textContent=v?'Conta vinculada. As taxas de cancelamento entram direto na sua conta do Mercado Pago.':'Vincule sua conta para receber as taxas de cancelamento.';
   c.querySelector('[data-mp=vincular]').hidden=v;c.querySelector('[data-mp=desvincular]').hidden=!v}
- catch(e){c.querySelector('#mpTxt').textContent='Não consegui verificar agora. Atualize a página.'}};
+ catch(e){c.querySelector('#mpTxt').textContent='Erro ao verificar: '+(e&&e.message||e)}};
 document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-mp]');if(!b)return;
  if(b.dataset.mp=='vincular'){try{const j=await D.mp('iniciar');if(j.url)location.href=abreMP(j.url);else toast('Não consegui iniciar a vinculação.')}catch(x){toast(x.message||'Erro ao vincular.')}return}
  if(b.dataset.mp=='desvincular'){if(!confirm('Desvincular o Mercado Pago? As taxas de cancelamento param até vincular de novo.'))return;
   try{await D.mp('desvincular');toast('Mercado Pago desvinculado.');mpAtualiza()}catch(x){toast(x.message||'Erro ao desvincular.')}}});
+// Verifica o status sempre que o cartão do Mercado Pago aparecer na tela (não depende do horário de renderização)
+new MutationObserver(()=>{const c=document.querySelector('#mpCard');if(c&&!c.dataset.ok){c.dataset.ok='1';mpAtualiza()}}).observe(document.body,{childList:true,subtree:true});
