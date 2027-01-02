@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="robots" content="noindex"><title>Mercado Pago</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;-webkit-text-size-adjust:100%}
+body{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b0b0a;color:#f4efe2;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px;text-align:center}
+.box{max-width:420px;width:100%}
+.ic{width:64px;height:64px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;color:#fff;font-size:34px;font-weight:800}
+h1{font-size:1.35rem;margin:0 0 10px}
+p{color:#a39c8b;line-height:1.5;margin:0 0 24px}
+a{display:inline-block;background:#f4efe2;color:#0b0b0a;text-decoration:none;font-weight:800;padding:14px 22px;border-radius:14px}
+</style></head>
+<body><div class="box" id="box" hidden>
+<div class="ic" id="ic"></div>
+<h1 id="tit"></h1>
+<p id="txt"></p>
+<pre id="motivo" style="display:none;text-align:left;white-space:pre-wrap;word-break:break-word;background:#17150f;border:1px solid #2e2a20;border-radius:12px;padding:12px;color:#e8cd8a;font-size:.82rem;margin:0 0 20px"></pre>
+<a id="volta" href="#">Voltar ao painel</a>
+</div>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search);
+  var res=q.get('mp');
+  var voltar=q.get('voltar')||'https://moodeloo.vercel.app/painel.html';
+  // só aceita endereços https do próprio serviço de hospedagem para o botão de voltar
+  if(!/^https:\/\/[a-z0-9.-]+\.vercel\.app\//i.test(voltar)) voltar='https://moodeloo.vercel.app/painel.html';
+  // Só aparece logo depois da verificação no Mercado Pago. Aberta "solta" (voltar do navegador, favorito), vai direto ao painel.
+  if(res!=='ok'&&res!=='erro'){location.replace(voltar);return}
+  var ok=res==='ok';
+  document.getElementById('ic').style.background=ok?'#0fa84a':'#e5484d';
+  document.getElementById('ic').textContent=ok?'\u2713':'!';
+  document.getElementById('tit').textContent=ok?'Mercado Pago vinculado com sucesso':'Não consegui vincular o Mercado Pago';
+  document.getElementById('txt').textContent=ok
+    ?'Pronto. As taxas de cancelamento da sua loja vão cair direto na sua conta do Mercado Pago.'
+    :'Algo deu errado na autorização. Volte ao painel e tente de novo.';
+  document.getElementById('volta').href=voltar+(voltar.indexOf('?')>-1?'&':'?')+'mp='+(ok?'ok':'erro');
+  var m=q.get('motivo');
+  if(m){var pre=document.getElementById('motivo');pre.textContent='Motivo: '+m;pre.style.display='block'}
+  document.title=document.getElementById('tit').textContent;
+  document.getElementById('box').hidden=false;
+})();
+</script>
+<script>
+// som de sucesso/erro (Web Audio). Se o navegador bloquear o som sem toque, toca no primeiro toque na tela.
+(function(){var ok=new URLSearchParams(location.search).get('mp')==='ok',C,feito=0;
+function tom(f,d,l,ty,v){var o=C.createOscillator(),g=C.createGain(),a=C.currentTime+d;o.type=ty;o.frequency.setValueAtTime(f,a);g.gain.setValueAtTime(.0001,a);g.gain.exponentialRampToValueAtTime(v,a+.015);g.gain.exponentialRampToValueAtTime(.0001,a+l);o.connect(g);g.connect(C.destination);o.start(a);o.stop(a+l+.03)}
+function toca(){if(feito)return;try{var A=window.AudioContext||window.webkitAudioContext;if(!A)return;C=C||new A();if(C.state!=='running'){var p=C.resume();if(p&&p.then)p.then(go,function(){});return}go()}catch(e){}}
+function go(){if(feito||!C||C.state!=='running')return;feito=1;
+ if(ok){[523,659,784,1047].forEach(function(f,i){tom(f,i*.09,i==3?.32:.1,'triangle',.2)})}else{tom(233,0,.14,'square',.09);tom(175,.13,.24,'square',.09)}}
+toca();['touchend','click'].forEach(function(e){addEventListener(e,toca,{capture:true,passive:true})})})();
+</script>
+<script>
+// sem zoom (pinça e toque duplo)
+['gesturestart','gesturechange','gestureend'].forEach(function(e){document.addEventListener(e,function(x){x.preventDefault()},{passive:false})});
+var _t=0;document.addEventListener('touchend',function(e){var n=Date.now();if(n-_t<350)e.preventDefault();_t=n},{passive:false});
+document.addEventListener('touchmove',function(e){if(e.touches.length>1)e.preventDefault()},{passive:false});
+</script>
+</body></html>
